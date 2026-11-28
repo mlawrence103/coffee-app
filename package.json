@@ -1,0 +1,25 @@
+{
+  "name": "coffee-app",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @coffee/api --filter @coffee/web dev",
+    "dev:api": "pnpm --filter @coffee/api dev",
+    "dev:web": "pnpm --filter @coffee/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "pnpm --filter @coffee/api db:migrate",
+    "db:seed": "pnpm --filter @coffee/api db:seed",
+    "db:studio": "pnpm --filter @coffee/api db:studio",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3"
+  }
+}

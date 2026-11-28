@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Prisma generated client
+apps/api/src/generated/
+
+# Capacitor native projects (add with `npx cap add ios|android`)
+apps/web/ios/
+apps/web/android/

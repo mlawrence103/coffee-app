@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand: #7c4a2d;
+  --color-brand-light: #f3e8df;
+}
+
+/* Respect the notch / home indicator inside the Capacitor shell. */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}

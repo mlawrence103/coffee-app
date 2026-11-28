@@ -1,0 +1,406 @@
+// Coffee app MVP schema — 12 tables + Cafe stub.
+// Conventions (see the planning doc):
+// - Catalog rows (Roaster, Bean, GearModel, Cafe) carry createdById + status so the
+//   shared database later is a status change, not a migration.
+// - User-owned rows carry userId. User content soft-deletes via deletedAt.
+// - Canonical units: grams, seconds, °C. Display units live in UserSettings.
+// - IDs are UUIDs; clients may generate them (offline logging).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums (mirror packages/shared/src/enums.ts) ────────────────────────────
+
+enum Visibility {
+  PRIVATE
+  FOLLOWERS
+  PUBLIC
+}
+
+enum CatalogStatus {
+  PRIVATE
+  PENDING
+  VERIFIED
+  MERGED
+}
+
+enum WeightUnit {
+  G
+  OZ
+}
+
+enum TempUnit {
+  C
+  F
+}
+
+enum VolumeUnit {
+  ML
+  FL_OZ
+}
+
+enum Process {
+  WASHED
+  NATURAL
+  HONEY
+  ANAEROBIC
+  OTHER
+}
+
+enum RoastLevel {
+  LIGHT
+  MEDIUM_LIGHT
+  MEDIUM
+  MEDIUM_DARK
+  DARK
+}
+
+enum BagStatus {
+  ACTIVE
+  FINISHED
+  WISHLIST
+}
+
+enum GearType {
+  GRINDER
+  BREWER
+  ESPRESSO_MACHINE
+  KETTLE
+  SCALE
+  FILTER
+  OTHER
+}
+
+enum GrindScaleType {
+  CLICKS
+  NUMERIC
+  STEPLESS
+}
+
+enum BrewMethod {
+  POUR_OVER
+  ESPRESSO
+  FRENCH_PRESS
+  AEROPRESS
+  MOKA
+  COLD_BREW
+  OTHER
+}
+
+enum SessionKind {
+  HOME
+  CAFE
+}
+
+enum BrewGearRole {
+  GRINDER
+  BREWER
+  MACHINE
+  KETTLE
+  SCALE
+  OTHER
+}
+
+// ─── Profile and settings ───────────────────────────────────────────────────
+
+model User {
+  id                String     @id @default(uuid()) @db.Uuid
+  authProviderId    String     @unique
+  email             String     @unique
+  username          String     @unique
+  displayName       String
+  profileVisibility Visibility @default(PRIVATE)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  deletedAt         DateTime?
+
+  settings UserSettings?
+  bags     Bag[]
+  gear     UserGear[]
+  recipes  Recipe[]
+  sessions Session[]
+
+  // Catalog rows this user created
+  roasters   Roaster[]   @relation("RoasterCreatedBy")
+  beans      Bean[]      @relation("BeanCreatedBy")
+  gearModels GearModel[] @relation("GearModelCreatedBy")
+  cafes      Cafe[]      @relation("CafeCreatedBy")
+}
+
+model UserSettings {
+  id                String     @id @default(uuid()) @db.Uuid
+  userId            String     @unique @db.Uuid
+  weightUnit        WeightUnit @default(G)
+  tempUnit          TempUnit   @default(C)
+  volumeUnit        VolumeUnit @default(ML)
+  defaultVisibility Visibility @default(PRIVATE)
+  defaultGrinderId  String?    @db.Uuid
+  defaultBrewerId   String?    @db.Uuid
+  defaultRecipeId   String?    @db.Uuid
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultGrinder UserGear? @relation("DefaultGrinder", fields: [defaultGrinderId], references: [id], onDelete: SetNull)
+  defaultBrewer  UserGear? @relation("DefaultBrewer", fields: [defaultBrewerId], references: [id], onDelete: SetNull)
+  defaultRecipe  Recipe?   @relation(fields: [defaultRecipeId], references: [id], onDelete: SetNull)
+}
+
+// ─── Beans ──────────────────────────────────────────────────────────────────
+
+model Roaster {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  website      String?
+  city         String?
+  country      String?
+  status       CatalogStatus @default(PRIVATE)
+  createdById  String?       @db.Uuid
+  mergedIntoId String?       @db.Uuid
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  createdBy  User?     @relation("RoasterCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  mergedInto Roaster?  @relation("RoasterMerge", fields: [mergedIntoId], references: [id])
+  mergedFrom Roaster[] @relation("RoasterMerge")
+  beans      Bean[]
+
+  @@index([name])
+  @@index([status])
+}
+
+model Bean {
+  id            String        @id @default(uuid()) @db.Uuid
+  roasterId     String        @db.Uuid
+  name          String
+  originCountry String?
+  region        String?
+  farm          String?
+  variety       String[]
+  process       Process?
+  roastLevel    RoastLevel?
+  isBlend       Boolean       @default(false)
+  isDecaf       Boolean       @default(false)
+  roasterNotes  String?
+  barcode       String? // hook for bag scanning
+  status        CatalogStatus @default(PRIVATE)
+  createdById   String?       @db.Uuid
+  mergedIntoId  String?       @db.Uuid
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  roaster    Roaster   @relation(fields: [roasterId], references: [id])
+  createdBy  User?     @relation("BeanCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  mergedInto Bean?     @relation("BeanMerge", fields: [mergedIntoId], references: [id])
+  mergedFrom Bean[]    @relation("BeanMerge")
+  bags       Bag[]
+  sessions   Session[]
+
+  @@index([roasterId])
+  @@index([barcode])
+  @@index([status])
+}
+
+model Bag {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  beanId        String    @db.Uuid
+  roastDate     DateTime? @db.Date
+  purchaseDate  DateTime? @db.Date
+  weightG       Int
+  remainingG    Decimal   @db.Decimal(7, 1)
+  priceCents    Int?
+  currency      String?   @db.Char(3)
+  purchasedFrom String? // later: FK Cafe or shop
+  status        BagStatus @default(ACTIVE)
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bean     Bean      @relation(fields: [beanId], references: [id])
+  sessions Session[]
+
+  @@index([userId, status])
+}
+
+// ─── Gear ───────────────────────────────────────────────────────────────────
+
+model GearModel {
+  id             String          @id @default(uuid()) @db.Uuid
+  type           GearType
+  brand          String
+  model          String
+  grindScaleType GrindScaleType? // grinders only
+  grindScaleMin  Decimal?        @db.Decimal(6, 2)
+  grindScaleMax  Decimal?        @db.Decimal(6, 2)
+  status         CatalogStatus   @default(PRIVATE)
+  createdById    String?         @db.Uuid
+  mergedIntoId   String?         @db.Uuid
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  createdBy  User?       @relation("GearModelCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  mergedInto GearModel?  @relation("GearModelMerge", fields: [mergedIntoId], references: [id])
+  mergedFrom GearModel[] @relation("GearModelMerge")
+  owned      UserGear[]
+
+  @@index([type, brand])
+  @@index([status])
+}
+
+model UserGear {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  gearModelId       String    @db.Uuid
+  nickname          String?
+  purchaseDate      DateTime? @db.Date
+  lastMaintenanceAt DateTime? @db.Date
+  isActive          Boolean   @default(true) // retired gear stays in history
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gearModel   GearModel @relation(fields: [gearModelId], references: [id])
+  usedInBrews BrewGear[] // brew count is computed from here, never stored
+
+  defaultGrinderFor UserSettings[] @relation("DefaultGrinder")
+  defaultBrewerFor  UserSettings[] @relation("DefaultBrewer")
+
+  @@index([userId])
+}
+
+// ─── Brews and recipes ──────────────────────────────────────────────────────
+
+model Recipe {
+  id          String     @id @default(uuid()) @db.Uuid
+  userId      String     @db.Uuid
+  name        String
+  method      BrewMethod
+  doseG       Decimal?   @db.Decimal(6, 1)
+  yieldG      Decimal?   @db.Decimal(7, 1)
+  waterTempC  Decimal?   @db.Decimal(4, 1)
+  targetTimeS Int?
+  steps       Json? // [{ label, waterG?, atSeconds }] for the brew timer
+  visibility  Visibility @default(PRIVATE)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  deletedAt   DateTime?
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brews        Brew[]
+  defaultFor   UserSettings[]
+
+  @@index([userId])
+}
+
+/// One drink, home or cafe. The hub every brew and tasting hangs off.
+model Session {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String      @db.Uuid
+  kind       SessionKind
+  occurredAt DateTime
+  bagId      String?     @db.Uuid // home sessions
+  beanId     String?     @db.Uuid // set directly for cafe drinks; copied from bag for home
+  cafeId     String?     @db.Uuid // null in MVP
+  drinkName  String?
+  photoUrl   String?
+  visibility Visibility  @default(PRIVATE)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  deletedAt  DateTime?
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bag     Bag?     @relation(fields: [bagId], references: [id], onDelete: SetNull)
+  bean    Bean?    @relation(fields: [beanId], references: [id])
+  cafe    Cafe?    @relation(fields: [cafeId], references: [id])
+  brew    Brew?
+  tasting Tasting?
+
+  @@index([userId, occurredAt(sort: Desc)])
+  @@index([bagId])
+  @@index([beanId])
+}
+
+/// Metrics for a home session (1:1 with Session). Ratio and days off roast are computed.
+model Brew {
+  id            String     @id @default(uuid()) @db.Uuid
+  sessionId     String     @unique @db.Uuid
+  recipeId      String?    @db.Uuid
+  basedOnBrewId String?    @db.Uuid // "brew again" lineage
+  method        BrewMethod
+  doseG         Decimal    @db.Decimal(6, 1)
+  yieldG        Decimal    @db.Decimal(7, 1)
+  waterTempC    Decimal?   @db.Decimal(4, 1)
+  grindSetting  Decimal?   @db.Decimal(6, 2) // on the grinder in BrewGear
+  brewTimeS     Int?
+  notes         String? // process notes, separate from taste
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  session     Session    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  recipe      Recipe?    @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  basedOn     Brew?      @relation("BrewLineage", fields: [basedOnBrewId], references: [id], onDelete: SetNull)
+  derivedFrom Brew[]     @relation("BrewLineage")
+  gear        BrewGear[]
+}
+
+/// Which gear a brew used. One grinder per brew (enforced in the API).
+model BrewGear {
+  brewId     String       @db.Uuid
+  userGearId String       @db.Uuid
+  role       BrewGearRole
+
+  brew     Brew     @relation(fields: [brewId], references: [id], onDelete: Cascade)
+  userGear UserGear @relation(fields: [userGearId], references: [id])
+
+  @@id([brewId, userGearId])
+  @@index([userGearId])
+}
+
+// ─── Tasting ────────────────────────────────────────────────────────────────
+
+/// How it tasted (1:1 with Session, home or cafe). 5-star rating; optional 1–5 sliders.
+model Tasting {
+  id             String   @id @default(uuid()) @db.Uuid
+  sessionId      String   @unique @db.Uuid
+  rating         Int // 1–5 stars, checked in the API
+  acidity        Int?
+  sweetness      Int?
+  body           Int?
+  bitterness     Int?
+  aftertaste     Int?
+  notes          String?
+  wouldBrewAgain Boolean? // home only
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+// ─── Future: cafes (stub table so Session.cafeId is a real FK) ──────────────
+
+model Cafe {
+  id              String        @id @default(uuid()) @db.Uuid
+  name            String
+  address         String?
+  lat             Float?
+  lng             Float?
+  externalPlaceId String?       @unique // Google Places / Foursquare ID
+  status          CatalogStatus @default(PRIVATE)
+  createdById     String?       @db.Uuid
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  createdBy User?     @relation("CafeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  sessions  Session[]
+}
