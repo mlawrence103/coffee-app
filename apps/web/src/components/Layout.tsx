@@ -1,15 +1,23 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
+import { PiCoffeeBeanDuotone, PiGearSixDuotone, PiCoffeeDuotone, PiUserSquareDuotone } from 'react-icons/pi';
 
+/** `alsoActiveOn`: other pages that belong to the tab, so it stays highlighted there. */
 const tabs = [
-  { to: '/', label: 'Brews', icon: '☕' },
-  { to: '/beans', label: 'Beans', icon: '🫘' },
-  { to: '/gear', label: 'Gear', icon: '⚙️' },
-  { to: '/profile', label: 'Profile', icon: '👤' },
+  { to: '/', label: 'Brews', icon: <PiCoffeeDuotone className="size-6" /> },
+  { to: '/beans', label: 'Beans', icon: <PiCoffeeBeanDuotone className="size-6" /> },
+  { to: '/gear', label: 'Gear', icon: <PiGearSixDuotone className="size-6" /> },
+  {
+    to: '/profile',
+    label: 'Profile',
+    icon: <PiUserSquareDuotone className="size-6" />,
+    alsoActiveOn: ['/account'],
+  },
 ];
 
 export function Layout() {
+  const { pathname } = useLocation();
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
+    <div className="md:mx-auto mx-3 md:pt-10 pt-8 flex min-h-dvh max-w-lg flex-col">
       <main className="flex-1 pb-20">
         <Outlet />
       </main>
@@ -22,7 +30,9 @@ export function Layout() {
                 end={t.to === '/'}
                 className={({ isActive }) =>
                   `flex min-h-14 flex-col items-center justify-center text-xs ${
-                    isActive ? 'text-brand font-semibold' : 'text-stone-500'
+                    isActive || t.alsoActiveOn?.includes(pathname)
+                      ? 'text-brand font-semibold'
+                      : 'text-stone-500'
                   }`
                 }
               >

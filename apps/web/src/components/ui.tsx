@@ -9,7 +9,7 @@ import type {
 
 export function PageHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <header className="safe-top sticky top-0 z-10 flex items-center justify-between border-b border-stone-200 bg-stone-50/95 px-4 py-3 backdrop-blur">
+    <header className="safe-top sticky top-0 z-10 flex items-center justify-between border-b border-brand bg-stone-50/95 px-4 py-3 backdrop-blur mb-10">
       <h1 className="text-xl font-semibold">{title}</h1>
       {action}
     </header>

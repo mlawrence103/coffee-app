@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 
 @theme {
+  --font-sans: 'Winky Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --color-brand: #7c4a2d;
   --color-brand-light: #f3e8df;
 }

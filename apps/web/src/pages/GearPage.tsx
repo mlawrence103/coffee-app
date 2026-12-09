@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { GEAR_TYPE, type GearType } from '@coffee/shared';
+import { PiNotePencilDuotone } from 'react-icons/pi';
 import { useAddGear, useGear, useGearModels } from '../hooks/queries';
 import { gearLabel } from '../lib/types';
 import {
@@ -33,22 +34,48 @@ export function GearPage() {
       {gear?.length === 0 && !adding && (
         <Empty>Add your grinder and brewer to start tracking.</Empty>
       )}
-      <ul className="divide-y divide-stone-200">
-        {gear?.map((g) => (
-          <li key={g.id} className="flex items-center justify-between px-4 py-3">
-            <div>
-              <p className="font-medium">{gearLabel(g)}</p>
-              <p className="text-sm text-stone-600">
-                {humanize(g.gearModel.type)}
-                {!g.isActive && ' · retired'}
-              </p>
-            </div>
-            <span className="text-sm text-stone-600">
-              {g.brewCount} brew{g.brewCount === 1 ? '' : 's'}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {!!gear?.length && (
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs font-semibold uppercase text-stone-500">
+            <tr className="border-b border-stone-200">
+              <th scope="col" className="py-2 pl-4 pr-2 font-semibold">
+                Name
+              </th>
+              <th scope="col" className="px-2 py-2 font-semibold">
+                Type
+              </th>
+              <th scope="col" className="px-2 py-2 text-right font-semibold">
+                Brews
+              </th>
+              <th scope="col" className="py-2 pl-2 pr-4 text-center font-semibold">
+                Edit
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-200">
+            {gear.map((g) => (
+              <tr key={g.id} className={g.isActive ? '' : 'text-stone-400'}>
+                <td className="py-2 pl-4 pr-2">
+                  <span className="font-medium">{gearLabel(g)}</span>
+                  {!g.isActive && <span className="block text-xs">Retired</span>}
+                </td>
+                <td className="px-2 py-2 text-stone-600">{humanize(g.gearModel.type)}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{g.brewCount}</td>
+                <td className="py-1 pl-2 pr-4 text-center">
+                  {/* Not wired up yet: editing (nickname first) comes later. */}
+                  <button
+                    type="button"
+                    aria-label={`Edit ${gearLabel(g)}`}
+                    className="text-brand inline-flex size-11 items-center justify-center rounded-lg"
+                  >
+                    <PiNotePencilDuotone className="size-6" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </>
   );
 }
